@@ -7,17 +7,16 @@ Proyek ini menyediakan lingkungan **VPS Utuh berbasis Container Sistem Operasi (
 ## Konsep & Arsitektur VPS Non-KVM
 
 - **System Container (Systemd PID 1):** Menjalankan init systemd utuh untuk mengelola daemon sistem (SSH, Docker DinD, Nginx, Cron, dll.) layaknya VPS sejati tanpa overhead hypervisor.
-- **Isolasi Resource (Cgroups v2 + LXCFS + Storage Limit):**
+- **Isolasi Resource (Cgroups v2 + LXCFS):**
   - Limit CPU & RAM: **4 vCPU** (`cpus: 4.0`) dan **8 GB RAM** (`mem_limit: 8g`).
-  - Limit Disk Storage: **20 GB** (`storage_opt: size: "20G"`).
   - Menggunakan **LXCFS** agar utility seperti `htop`, `free -m`, dan `nproc` membaca batas cgroup secara akurat.
-- **Isolasi Storage & Persistensi Data (Storage Limit 20 GB & Direktori Lokal `./data`):**
-  - **Storage Limit 20 GB (`storage_opt: size: "20G"`):** Menetapkan batasan kapasitas penyimpanan root container maksimal 20 GB.
+- **Isolasi Storage & Persistensi Data (Direktori Lokal `./data`):**
+  - **Kuota disk:** Tidak ada kuota 20 GB di Compose. `./data` mengikuti kapasitas filesystem host; jika perlu kuota, atur pada filesystem host atau storage driver yang mendukungnya.
   - **Persistent Volumes (`./data`):** Seluruh data persisten (seperti file user di `/home/ubuntu`, `/root`, data docker DinD di `/var/lib/docker`, serta direktori `/data`) disimpan langsung di folder lokal host `./data/` sehingga tetap aman dan tidak hilang meskipun container dihentikan atau dihapus.
   - **Tmpfs Volatile:** `/run`, `/run/lock`, dan `/tmp` menggunakan `tmpfs` agar RAM/runtime clean saat reboot container.
 - **Jaringan Lokal (LAN) & Port Bebas:**
   - Menggunakan driver **Macvlan** dengan IP LAN mandiri (`${VPS_IP}`).
-  - **Seluruh port (1-65535)** terbuka langsung di IP VPS. Anda dapat memasang database, API, atau server web di port mana saja tanpa perlu mengubah `docker-compose.yml`.
+  - **Seluruh port (1-65535)** terbuka langsung via IP Macvlan VPS (`${VPS_IP}`) dari jaringan lokal. Dari laptop host hanya port yang dipublish (`127.0.0.1:2222:22`, `127.0.0.1:8080:80`) yang accessible via `localhost`.
   - *Catatan:* Isolasi kernel Macvlan membuat host dan guest tidak bisa saling ping/akses langsung via IP Macvlan (dibiarkan secara by-design). Host dapat mengakses via bridge localhost port 2222/8080.
 - **Akses Jaringan Luar (Internet & WAN) & Stabilitas Unduhan:**
   - **DNS Mandiri:** Menggunakan DNS publik (`1.1.1.1`, `8.8.8.8`) langsung di container, mengatasi kendala DNS timeout akibat resolver host `127.0.0.53`.
@@ -62,6 +61,7 @@ Script ini akan mengisi variabel `PARENT_IFACE`, `SUBNET`, `GATEWAY`, dan `VPS_I
 ```bash
 docker compose up -d --build
 ```
+Opsional: masukkan satu SSH key publik ke `.env` (`SSH_AUTHORIZED_KEY=ssh-ed25519 AAAA...`) sebelum menjalankan Compose. Key dipasang pada `/home/ubuntu` dan `/root` saat boot, dan autentikasi password dimatikan. Jangan simpan private key di `.env`.
 Atau menggunakan Podman:
 ```bash
 podman compose up -d --build
@@ -173,7 +173,7 @@ Menjalankan Docker di dalam VPS (DinD):
 ```bash
 docker run -d -p 8080:80 nginx:alpine
 ```
-*(Data image dan container tersimpan secara permanen di volume `vps-docker-data`)*.
+*(Data image dan container tersimpan secara permanen di bind mount `./data/docker`)*.
 
 ---
 
@@ -191,6 +191,9 @@ docker run -d -p 8080:80 nginx:alpine
 ---
 
 ## 7. Troubleshooting
+
+### Keamanan Default (Penting)
+Tanpa `SSH_AUTHORIZED_KEY`, login dengan password bawaan tetap aktif. Setel public key sebelum membuka akses LAN atau WAN. Container memakai mode `privileged` untuk systemd dan Docker DinD; jangan anggap ini batas isolasi yang aman untuk pengguna atau workload yang tidak tepercaya.
 
 ### Warning : Remote Host Identification Has Changed (SSH Host Key Changed)
 Jika container di-rebuild, SSH server menghasilkan host key baru. Jalankan perintah ini di laptop host untuk menghapus entri key lama dari `known_hosts`:

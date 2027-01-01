@@ -11,14 +11,12 @@ services:
       - TERM=xterm-256color
       - LANG=C.UTF-8
       - LC_ALL=C.UTF-8
-    systemd: true
+      - SSH_AUTHORIZED_KEY=${SSH_AUTHORIZED_KEY:-}
     privileged: true
-    security_opt:
-      - seccomp:unconfined
     tmpfs:
       - /run
       - /run/lock
-      - /tmp
+      - /tmp:mode=1777,size=512m
     dns:
       - 1.1.1.1
       - 8.8.8.8
@@ -27,8 +25,6 @@ services:
     sysctls:
       - net.ipv6.conf.all.disable_ipv6=1
       - net.ipv4.ip_forward=1
-    storage_opt:
-      size: "20G"
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
       - /var/lib/lxcfs/proc/cpuinfo:/proc/cpuinfo:ro,z
@@ -41,22 +37,33 @@ services:
       - ./data/home:/home/ubuntu
       - ./data/root:/root
       - ./data/docker:/var/lib/docker
-      - vps-data:/var/lib/vps-data
     cpus: 4.0
-    mem_limit: 4g
+    mem_limit: 8g
     deploy:
       resources:
         limits:
           cpus: '4.0'
-          memory: 4G
+          memory: 8G
     ports:
       - "127.0.0.1:2222:22"
       - "127.0.0.1:8080:80"
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
     networks:
       vps-lan:
         ipv4_address: ${VPS_IP}
       vps-bridge:
+    healthcheck:
+      test: ["CMD-SHELL", "systemctl is-active --quiet vps-network-tune.service ssh.service docker.service nginx.service"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
 
 networks:
   vps-lan:
@@ -69,12 +76,4 @@ networks:
           gateway: ${GATEWAY}
   vps-bridge:
     driver: bridge
-
-volumes:
-  vps-data:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: ${PWD}/data
 

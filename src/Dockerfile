@@ -16,7 +16,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nginx \
     docker.io \
     docker-compose-v2 \
-    docker-buildx \
     iptables \
     git \
     sudo \
@@ -63,11 +62,14 @@ After=network.target\n\
 \n\
 [Service]\n\
 Type=oneshot\n\
+PassEnvironment=SSH_AUTHORIZED_KEY\n\
 ExecStart=/usr/local/bin/vps-init.sh\n\
 RemainAfterExit=yes\n\
 \n\
 [Install]\n\
-WantedBy=multi-user.target\n' > /etc/systemd/system/vps-network-tune.service
+WantedBy=multi-user.target\n' > /etc/systemd/system/vps-network-tune.service \
+    && mkdir -p /etc/systemd/system/ssh.service.d \
+    && printf '[Unit]\nRequires=vps-network-tune.service\nAfter=vps-network-tune.service\n' > /etc/systemd/system/ssh.service.d/vps-init.conf
 
 # Aktifkan service agar otomatis jalan saat boot init
 RUN systemctl enable ssh && \
