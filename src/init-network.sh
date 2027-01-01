@@ -22,6 +22,11 @@ GATEWAY=$(ip route | grep default | awk '{print $3}' | head -n1)
 PREFIX=$(echo "$IP_HOST" | cut -d'.' -f1-3)
 VPS_IP="${PREFIX}.150"
 
+# Peringatan jika IP terpilih sudah terpakai di jaringan
+if ping -c1 -W1 "$VPS_IP" >/dev/null 2>&1; then
+    echo "Peringatan: $VPS_IP merespons ping, kemungkinan sudah digunakan perangkat lain."
+fi
+
 # 4. Simpan konfigurasi ke file .env di root proyek
 cat <<EOF > "$ENV_FILE"
 # Konfigurasi Jaringan Dinamis (Otomatis Dihasilkan oleh init-network.sh)
