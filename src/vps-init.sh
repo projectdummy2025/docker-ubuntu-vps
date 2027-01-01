@@ -2,13 +2,13 @@
 set -e
 
 # 1. Normalisasi MTU interface ke 1500 (mencegah MTU jumbo 65520 dari rootless runtime yang memicu packet drop)
-for iface in $(ip -o link show | awk -F': ' '{print $2}' | grep -E '^eth|^ens|^enp'); do
+for iface in $(ip -o link show | awk -F': ' '{split($2, iface, /[[:space:]@]/); print iface[1]}' | grep -E '^eth|^ens|^enp'); do
     ip link set "$iface" mtu 1500 2>/dev/null || true
 done
 
 # 2. Prioritaskan routing internet keluar lewat interface bridge (eth1; fallback antarmuka ethernet terakhir)
 BRIDGE_IF="eth1"
-ip link show "$BRIDGE_IF" >/dev/null 2>&1 || BRIDGE_IF=$(ip -o link show | awk -F': ' '{print $2}' | grep -E '^(eth|ens|enp)' | tail -n1)
+ip link show "$BRIDGE_IF" >/dev/null 2>&1 || BRIDGE_IF=$(ip -o link show | awk -F': ' '{split($2, iface, /[[:space:]@]/); print iface[1]}' | grep -E '^(eth|ens|enp)' | tail -n1)
 BRIDGE_GW=$(ip route show dev "$BRIDGE_IF" | awk '/default/ {print $3; exit}')
 if [ -n "$BRIDGE_GW" ]; then
     ip route replace default via "$BRIDGE_GW" dev "$BRIDGE_IF" metric 50 2>/dev/null || true
